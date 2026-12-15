@@ -352,6 +352,8 @@ static void ir_transmit_frame(uint16_t frame)
     /* START BURST */
 
     pwm_mark(IR_START_US);
+    
+    pwm_space(IR_SPACE_US);
 
     /* 16 bits, LSB FIRST */
 
