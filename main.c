@@ -1,4 +1,3 @@
-
 /*
  * IR_TRANSMITTER_KEY1
  *
@@ -16,9 +15,10 @@
  * Sender ID = 1
  * Command   = 1
  * Status    = 0
- * CRC-4     = B
+ * Payload   = 0x009 (12 bit bassi)
+ * CRC-4     = calcolato con crc4_calculate() = 7 (nibble alto)
  *
- * FRAME = 0xB009
+ * FRAME = 0x7009
  *
  * CLOCK:
  * HFINTOSC = 32 MHz
@@ -50,7 +50,7 @@
 
 /* FRAME */
 
-#define IR_FRAME           0xB009u
+#define IR_PAYLOAD         0x009u
 
 /* IR TIMING */
 
@@ -83,6 +83,8 @@ static void timer1_wait_us(uint16_t duration);
 
 static void pwm_mark(uint16_t duration);
 static void pwm_space(uint16_t duration);
+
+static uint8_t crc4_calculate(uint16_t payload12);
 
 static void ir_transmit_frame(uint16_t frame);
 
@@ -342,6 +344,32 @@ static void pwm_space(uint16_t duration)
 }
 
 /* -------------------------------- */
+/* CRC-4                            */
+/* -------------------------------- */
+
+static uint8_t crc4_calculate(uint16_t payload12)
+{
+    uint8_t crc = 0u;
+    uint8_t bit_index;
+    uint8_t feedback;
+
+    for (bit_index = 0u; bit_index < 12u; bit_index++)
+    {
+        feedback = (uint8_t)
+            ((crc ^ (payload12 >> bit_index)) & 0x01u);
+
+        crc >>= 1;
+
+        if (feedback != 0u)
+        {
+            crc ^= 0x0Cu;
+        }
+    }
+
+    return (uint8_t)(crc & 0x0Fu);
+}
+
+/* -------------------------------- */
 /* IR FRAME TRANSMISSION            */
 /* -------------------------------- */
 
@@ -352,7 +380,7 @@ static void ir_transmit_frame(uint16_t frame)
     /* START BURST */
 
     pwm_mark(IR_START_US);
-    
+
     pwm_space(IR_SPACE_US);
 
     /* 16 bits, LSB FIRST */
@@ -390,6 +418,7 @@ static void ir_transmit_frame(uint16_t frame)
 void main(void)
 {
     uint32_t next_frame_start;
+    uint16_t frame;
 
     /* Initialize peripherals */
 
@@ -400,6 +429,12 @@ void main(void)
     timer1_init();
 
     pwm6_init();
+
+    /* Payload nei 12 bit bassi, CRC-4 nel nibble alto
+       (con payload 0x009 il frame vale 0x7009) */
+
+    frame = (uint16_t)(((uint16_t)crc4_calculate(IR_PAYLOAD) << 12)
+                       | IR_PAYLOAD);
 
     /* First frame starts immediately */
 
@@ -414,9 +449,9 @@ void main(void)
             ;
         }
 
-        /* Transmit fixed frame */
+        /* Transmit frame */
 
-        ir_transmit_frame(IR_FRAME);
+        ir_transmit_frame(frame);
 
         /* Schedule next frame:
            500 ms from previous start */
